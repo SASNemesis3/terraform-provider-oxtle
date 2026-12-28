@@ -1,0 +1,4 @@
+terraform-provider-oxtle
+*.tfstate*
+.terraform*
+dist/
