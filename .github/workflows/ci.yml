@@ -14,17 +14,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version-file: go.mod
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      - name: Modules
-        run: |
-          go mod tidy
-          echo '----- go.mod'; cat go.mod
-          echo '----- go.sum'; cat go.sum
+      - name: Modules are tidy
+        run: go mod tidy && git diff --exit-code go.mod go.sum
       - run: test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
       - run: go vet ./...
       - run: go test -v ./...
         env:
           TF_ACC: "1"
+      - name: Example is valid
+        run: |
+          go build
+          printf 'provider_installation {\n  dev_overrides { "SASNemesis3/oxtle" = "%s" }\n  direct {}\n}\n' "$PWD" > "$RUNNER_TEMP/dev.tfrc"
+          TF_CLI_CONFIG_FILE="$RUNNER_TEMP/dev.tfrc" terraform -chdir=examples/basic validate
