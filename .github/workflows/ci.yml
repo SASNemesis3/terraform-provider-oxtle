@@ -30,3 +30,31 @@ jobs:
           go build
           printf 'provider_installation {\n  dev_overrides { "SASNemesis3/oxtle" = "%s" }\n  direct {}\n}\n' "$PWD" > "$RUNNER_TEMP/dev.tfrc"
           TF_CLI_CONFIG_FILE="$RUNNER_TEMP/dev.tfrc" terraform -chdir=examples/basic validate
+
+  # Builds and signs a release with a throwaway key, without publishing it.
+  release-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Throwaway signing key
+        run: |
+          gpg --batch --pinentry-mode loopback --passphrase throwaway --quick-generate-key ci@example.invalid rsa3072 sign 1d
+          echo "GPG_FINGERPRINT=$(gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')" >> "$GITHUB_ENV"
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+        env:
+          PASSPHRASE: throwaway
+      - name: Signature and checksums are good
+        run: |
+          cd dist
+          gpg --verify ./*_SHA256SUMS.sig ./*_SHA256SUMS
+          cp ../terraform-registry-manifest.json "$(awk '/_manifest.json$/{print $2}' ./*_SHA256SUMS)"
+          sha256sum --check ./*_SHA256SUMS
+          unzip -l ./*_linux_amd64.zip
